@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>高速 渋滞チェッカー</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="渋滞チェック">
+  <meta name="theme-color" content="#16213e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <style>
+    :root {
+      --bar:        #16213e;
+      --bar-text:   #ffffff;
+      --bar-chip:   rgba(255, 255, 255, 0.14);
+      --surface:    #ffffff;
+      --surface-2:  #f3f4f6;
+      --line:       #e5e7eb;
+      --text:       #111827;
+      --muted:      #5b6472;
+      --accent:     #1d4ed8;
+      --jam:        #d92d20;
+      --slow:       #c2570c;
+      --smooth:     #15803d;
+      --unknown:    #6b7280;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface:   #16213e;
+        --surface-2: #1f2c4d;
+        --line:      #2b3a5e;
+        --text:      #f1f5f9;
+        --muted:     #a9b4c8;
+        --accent:    #8ab4ff;
+        --jam:       #ff6b6b;
+        --slow:      #ffb14a;
+        --smooth:    #4ade80;
+        --unknown:   #a9b4c8;
+      }
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      background: var(--bar);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Segoe UI", sans-serif;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    button { font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+
+    /* ===== 全体レイアウト（スマホ：上から ルート → 地図 → 渋滞情報） ===== */
+    #app {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto 1fr auto;
+      grid-template-areas: "top" "map" "panel";
+    }
+
+    /* ===== ルート切り替え ===== */
+    #topbar {
+      grid-area: top;
+      min-width: 0;
+      background: var(--bar);
+      color: var(--bar-text);
+      padding: calc(8px + env(safe-area-inset-top)) 0 8px;
+    }
+
+    #route-buttons {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
+      scrollbar-width: none;
+    }
+    #route-buttons::-webkit-scrollbar { display: none; }
+
+    .route-btn {
+      flex-shrink: 0;
+      background: var(--bar-chip);
+      color: var(--bar-text);
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .route-btn.active { background: #ffffff; color: var(--bar); }
+
+    /* ===== 地図 ===== */
+    #map { grid-area: map; min-height: 0; background: var(--surface-2); }
+
+    .map-message {
+      padding: 24px 20px;
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--jam);
+    }
+
+    /* ===== 渋滞情報パネル ===== */
+    #panel {
+      grid-area: panel;
+      background: var(--surface);
+      border-radius: 16px 16px 0 0;
+      margin-top: -14px;
+      position: relative;
+      z-index: 2;
+      box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.18);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      max-height: 46dvh;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    #panel-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px calc(10px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
+      flex-shrink: 0;
+    }
+
+    #panel-toggle {
+      flex: 1;
+      min-width: 0;
+      background: none;
+      border: 0;
+      text-align: left;
+      cursor: pointer;
+      padding: 4px 0;
+    }
+
+    .grabber {
+      display: block;
+      width: 40px;
+      height: 5px;
+      border-radius: 3px;
+      background: var(--line);
+      margin: 0 auto 8px;
+    }
+
+    #summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 17px; font-weight: 700; }
+    #summary .sum-jam    { color: var(--jam); }
+    #summary .sum-slow   { color: var(--slow); }
+    #summary .sum-smooth { color: var(--smooth); }
+    #summary .sum-muted  { color: var(--muted); font-weight: 600; }
+
+    #last-updated { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); font-weight: 500; }
+
+    #refresh-btn {
+      flex-shrink: 0;
+      background: var(--surface-2);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #refresh-btn:disabled { opacity: 0.55; }
+
+    #panel-body {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      min-height: 0;
+      padding: 0 calc(12px + env(safe-area-inset-right)) 12px calc(12px + env(safe-area-inset-left));
+    }
+    #panel.collapsed #panel-body { display: none; }
+
+    #traffic-list { display: flex; flex-direction: column; gap: 8px; }
+
+    .hw-card {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: var(--surface-2);
+      border: 0;
+      border-left: 6px solid var(--unknown);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+    }
+    .hw-card.s-jam    { border-left-color: var(--jam); }
+    .hw-card.s-slow   { border-left-color: var(--slow); }
+    .hw-card.s-smooth { border-left-color: var(--smooth); }
+
+    .hw-name { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+
+    .hw-row { display: flex; align-items: baseline; gap: 10px; font-size: 16px; line-height: 1.6; }
+    .hw-dir { flex-shrink: 0; min-width: 4.5em; color: var(--muted); font-size: 15px; }
+    .hw-status { font-weight: 700; flex-shrink: 0; }
+    .hw-detail { color: var(--muted); font-size: 14px; margin-left: auto; text-align: right; }
+
+    .t-jam    { color: var(--jam); }
+    .t-slow   { color: var(--slow); }
+    .t-smooth { color: var(--smooth); }
+    .t-error  { color: var(--unknown); }
+
+    .panel-note { color: var(--muted); font-size: 15px; padding: 8px 4px; line-height: 1.6; }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-top: 12px;
+      padding: 0 4px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .legend-item { display: flex; align-items: center; gap: 6px; }
+    .legend .line { width: 18px; height: 5px; border-radius: 3px; }
+    .legend .l-jam    { background: #b3261e; }
+    .legend .l-slow   { background: #f28b28; }
+    .legend .l-smooth { background: #34a853; }
+    .legend .chip { font-size: 11px; font-weight: 700; color: #fff; border-radius: 3px; padding: 1px 5px; }
+    .legend .c-jct { background: #9a3d00; }
+    .legend .c-ic  { background: #0a4a94; }
+
+    /* ===== お知らせ（オフライン時など） ===== */
+    #alert-bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      top: calc(64px + env(safe-area-inset-top));
+      z-index: 5;
+      background: var(--jam);
+      color: #fff;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: center;
+    }
+    #alert-bar.hidden { display: none; }
+
+    /* ===== PC・横向きの広い画面 ===== */
+    @media (min-width: 900px) {
+      #app {
+        grid-template-columns: 360px minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        grid-template-areas: "panel top" "panel map";
+      }
+      #panel {
+        max-height: none;
+        margin-top: 0;
+        border-radius: 0;
+        box-shadow: none;
+        border-right: 1px solid var(--line);
+        padding-top: env(safe-area-inset-top);
+      }
+      #panel.collapsed #panel-body { display: block; }
+      .grabber { display: none; }
+      #panel-toggle { cursor: default; }
+      #alert-bar { left: 372px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="app">
+    <nav id="topbar" aria-label="表示エリア">
+      <div id="route-buttons"></div>
+    </nav>
+
+    <div id="map"></div>
+
+    <section id="panel" aria-label="渋滞情報">
+      <div id="panel-head">
+        <button id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel-body">
+          <span class="grabber"></span>
+          <span id="summary"><span class="sum-muted">渋滞情報を取得中…</span></span>
+          <span id="last-updated">--:-- 更新</span>
+        </button>
+        <button id="refresh-btn" type="button">更新</button>
+      </div>
+      <div id="panel-body">
+        <div id="traffic-list">
+          <div class="panel-note">地図の読み込み後に取得します。</div>
+        </div>
+        <div class="legend">
+          <span class="legend-item"><span class="line l-jam"></span>渋滞</span>
+          <span class="legend-item"><span class="line l-slow"></span>混雑</span>
+          <span class="legend-item"><span class="line l-smooth"></span>順調</span>
+          <span class="legend-item"><span class="chip c-jct">JCT</span><span class="chip c-ic">IC</span></span>
+          <span class="legend-item" id="auto-note"></span>
+        </div>
+      </div>
+    </section>
+
+    <div id="alert-bar" class="hidden" role="status">
+      <span id="alert-message"></span>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script>
+    let map;
+    let trafficLayer;
+    let matrixService;
+    let refreshTimer;
+    let lastRefreshAt = 0;
+    let fetchSeq = 0;
+
+    const ROUTE_KEY = "traffic.route";
+    const PANEL_KEY = "traffic.panelOpen";
+    const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const wideQuery = window.matchMedia("(min-width: 900px)");
+
+    function store(key, value) { try { localStorage.setItem(key, value); } catch (e) {} }
+    function load(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, c => (
+        { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+      ));
+    }
+
+    // ===== 地図の配色（高速道路を灰色にして、渋滞の色だけが目立つようにする） =====
+    const HIDE = [{ visibility: "off" }];
+    const LIGHT_MAP_STYLE = [
+      { featureType: "poi", stylers: HIDE },
+      { featureType: "transit", stylers: HIDE },
+      { featureType: "road.local", stylers: HIDE },
+      { featureType: "road.arterial", elementType: "labels", stylers: HIDE },
+      { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#e2e5ea" }] },
+      { featureType: "road.highway", elementType: "geometry.fill", stylers: [{ color: "#aab3c2" }] },
+      { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#7d8899" }] },
+      { featureType: "landscape", elementType: "geometry", stylers: [{ color: "#f4f5f7" }] },
+      { featureType: "water", elementType: "geometry", stylers: [{ color: "#c6dcf3" }] },
+      { featureType: "administrative", elementType: "labels.text.fill", stylers: [{ color: "#1f2937" }] },
+      { featureType: "administrative", elementType: "labels.text.stroke", stylers: [{ color: "#ffffff" }, { weight: 3 }] }
+    ];
+    const DARK_MAP_STYLE = [
+      { elementType: "geometry", stylers: [{ color: "#1f2733" }] },
+      { elementType: "labels.text.fill", stylers: [{ color: "#dbe2ee" }] },
+      { elementType: "labels.text.stroke", stylers: [{ color: "#1f2733" }, { weight: 3 }] },
+      { featureType: "poi", stylers: HIDE },
+      { featureType: "transit", stylers: HIDE },
+      { featureType: "road.local", stylers: HIDE },
+      { featureType: "road.arterial", elementType: "labels", stylers: HIDE },
+      { featureType: "road.arterial", elementType: "geometry", stylers: [{ color: "#2b3544" }] },
+      { featureType: "road.highway", elementType: "geometry.fill", stylers: [{ color: "#5d6a7e" }] },
+      { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#3c4657" }] },
+      { featureType: "water", elementType: "geometry", stylers: [{ color: "#101a2a" }] }
+    ];
+    function currentMapStyle() { return darkQuery.matches ? DARK_MAP_STYLE : LIGHT_MAP_STYLE; }
+
+    function initMap() {
+      const savedRoute = CONFIG.ROUTES[parseInt(load(ROUTE_KEY), 10)];
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: savedRoute ? savedRoute.center : CONFIG.DEFAULT_CENTER,
+        zoom: savedRoute ? savedRoute.zoom : CONFIG.DEFAULT_ZOOM,
+        mapTypeId: "roadmap",
+        zoomControl: wideQuery.matches,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: false,
+        clickableIcons: false,
+        gestureHandling: "greedy",
+        styles: currentMapStyle()
+      });
+
+      trafficLayer = new google.maps.TrafficLayer();
+      trafficLayer.setMap(map);
+      matrixService = new google.maps.DistanceMatrixService();
+
+      renderWaypoints();
+      map.addListener("zoom_changed", updateWaypointVisibility);
+      darkQuery.addEventListener("change", () => map.setOptions({ styles: currentMapStyle() }));
+
+      refreshTraffic();
+    }
+
+    // ===== 更新 =====
+    function startAutoRefresh() {
+      clearInterval(refreshTimer);
+      refreshTimer = setInterval(refreshTraffic, CONFIG.AUTO_REFRESH_INTERVAL);
+    }
+
+    function refreshTraffic() {
+      if (!map) return;
+      trafficLayer.setMap(null);
+      trafficLayer.setMap(map);
+      lastRefreshAt = Date.now();
+      startAutoRefresh();
+      fetchAllTrafficInfo();
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      document.getElementById("last-updated").textContent = `${hh}:${mm} 更新`;
+    }
+
+    document.getElementById("refresh-btn").addEventListener("click", refreshTraffic);
+
+    // アプリに戻ってきたとき、情報が古ければ取り直す（裏にいる間は自動更新が止まるため）
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && map &&
+          Date.now() - lastRefreshAt >= CONFIG.AUTO_REFRESH_INTERVAL) {
+        refreshTraffic();
+      }
+    });
+
+    // ===== ルート切り替え =====
+    function generateRouteButtons() {
+      const container = document.getElementById("route-buttons");
+      const saved = parseInt(load(ROUTE_KEY), 10);
+      CONFIG.ROUTES.forEach((route, index) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "route-btn" + (index === saved ? " active" : "");
+        btn.textContent = route.name;
+        btn.addEventListener("click", () => switchRoute(route, index, btn));
+        container.appendChild(btn);
+      });
+      const active = container.querySelector(".active");
+      if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
+    }
+
+    function clearActiveRoute() {
+      document.querySelectorAll(".route-btn").forEach(b => b.classList.remove("active"));
+    }
+
+    function switchRoute(route, index, clickedBtn) {
+      if (!map) return;
+      map.setCenter(route.center);
+      map.setZoom(route.zoom);
+      clearActiveRoute();
+      clickedBtn.classList.add("active");
+      store(ROUTE_KEY, String(index));
+    }
+
+    // ===== パネルの開閉（スマホ） =====
+    function setPanelOpen(open) {
+      document.getElementById("panel").classList.toggle("collapsed", !open);
+      document.getElementById("panel-toggle").setAttribute("aria-expanded", String(open));
+      store(PANEL_KEY, open ? "1" : "0");
+    }
+    document.getElementById("panel-toggle").addEventListener("click", () => {
+      if (wideQuery.matches) return;
+      setPanelOpen(document.getElementById("panel").classList.contains("collapsed"));
+    });
+
+    function showAlert(message) {
+      document.getElementById("alert-message").textContent = message;
+      document.getElementById("alert-bar").classList.remove("hidden");
+    }
+    function hideAlert() {
+      document.getElementById("alert-bar").classList.add("hidden");
+    }
+
+    // ===== 渋滞情報 =====
+    const TRAFFIC_QUERY_ROUTES = [
+      {
+        highway: "東名",
+        direction: "上り",
+        points: [
+          { lat: 35.322, lng: 138.932 },
+          { lat: 35.379, lng: 139.231 },
+          { lat: 35.439, lng: 139.358 },
+          { lat: 35.514, lng: 139.444 },
+          { lat: 35.582, lng: 139.667 }
+        ]
+      },
+      {
+        highway: "東名",
+        direction: "下り",
+        points: [
+          { lat: 35.582, lng: 139.667 },
+          { lat: 35.514, lng: 139.444 },
+          { lat: 35.439, lng: 139.358 },
+          { lat: 35.379, lng: 139.231 },
+          { lat: 35.322, lng: 138.932 }
+        ]
+      },
+      {
+        highway: "圏央道",
+        direction: "内回り",
+        points: [
+          { lat: 35.620, lng: 139.329 },
+          { lat: 35.515, lng: 139.348 },
+          { lat: 35.445, lng: 139.391 }
+        ]
+      },
+      {
+        highway: "圏央道",
+        direction: "外回り",
+        points: [
+          { lat: 35.445, lng: 139.391 },
+          { lat: 35.515, lng: 139.348 },
+          { lat: 35.620, lng: 139.329 }
+        ]
+      },
+      {
+        highway: "中央道",
+        direction: "上り",
+        points: [
+          { lat: 35.670, lng: 139.469 },
+          { lat: 35.646, lng: 139.560 },
+          { lat: 35.665, lng: 139.602 }
+        ]
+      },
+      {
+        highway: "中央道",
+        direction: "下り",
+        points: [
+          { lat: 35.665, lng: 139.602 },
+          { lat: 35.646, lng: 139.560 },
+          { lat: 35.670, lng: 139.469 }
+        ]
+      },
+      {
+        highway: "首都高",
+        direction: "都心環状",
+        points: [
+          { lat: 35.619, lng: 139.652 },
+          { lat: 35.652, lng: 139.690 },
+          { lat: 35.684, lng: 139.743 },
+          { lat: 35.683, lng: 139.789 }
+        ]
+      },
+      {
+        highway: "首都高",
+        direction: "逆回り",
+        points: [
+          { lat: 35.683, lng: 139.789 },
+          { lat: 35.684, lng: 139.743 },
+          { lat: 35.652, lng: 139.690 },
+          { lat: 35.619, lng: 139.652 }
+        ]
+      },
+      {
+        highway: "関越道",
+        direction: "上り",
+        points: [
+          { lat: 36.148, lng: 139.197 },
+          { lat: 36.052, lng: 139.389 },
+          { lat: 35.925, lng: 139.390 },
+          { lat: 35.823, lng: 139.467 },
+          { lat: 35.757, lng: 139.628 }
+        ]
+      },
+      {
+        highway: "関越道",
+        direction: "下り",
+        points: [
+          { lat: 35.757, lng: 139.628 },
+          { lat: 35.823, lng: 139.467 },
+          { lat: 35.925, lng: 139.390 },
+          { lat: 36.052, lng: 139.389 },
+          { lat: 36.148, lng: 139.197 }
+        ]
+      }
+    ];
+
+    const SEVERITY = { jam: 3, slow: 2, smooth: 1, unknown: 0 };
+    const STATUS_LABEL = { jam: "渋滞", slow: "混雑", smooth: "順調" };
+
+    // 所要時間の延びから、渋滞・混雑の区間の長さを見積もる
+    function judgeTraffic(elem) {
+      const distKm = elem.distance.value / 1000;
+      const normalSec = elem.duration.value;
+      if (!elem.duration_in_traffic || !normalSec || !distKm) return { status: "unknown" };
+      const trafficSec = elem.duration_in_traffic.value;
+      const ratio = trafficSec / normalSec;
+      const vFree = distKm / (normalSec / 3600); // 通常時の平均速度(km/h)
+      const lengthAt = v => Math.min(distKm, Math.max(0,
+        (trafficSec / 3600 - distKm / vFree) / (1 / v - 1 / vFree)
+      ));
+      const result = {
+        status: "smooth",
+        km: 0,
+        minutes: Math.round(trafficSec / 60),
+        delayMin: Math.max(0, Math.round((trafficSec - normalSec) / 60))
+      };
+      if (ratio > 1.2) {
+        const km = lengthAt(20); // 渋滞区間を20km/hで逆算
+        if (km >= 0.5) { result.status = "jam"; result.km = km; }
+      } else if (ratio > 1.05) {
+        const km = lengthAt(60); // 混雑区間を60km/hで逆算
+        if (km >= 0.5) { result.status = "slow"; result.km = km; }
+      }
+      return result;
+    }
+
+    function fetchAllTrafficInfo() {
+      const seq = ++fetchSeq;
+      const refreshBtn = document.getElementById("refresh-btn");
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = "取得中…";
+
+      const results = TRAFFIC_QUERY_ROUTES.map(route => ({ route, status: "unknown" }));
+      let pending = results.length;
+      let finished = false;
+
+      const finish = () => {
+        if (finished || seq !== fetchSeq) return;
+        finished = true;
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = "更新";
+        updateTimestamp();
+        renderTrafficInfo(results);
+      };
+      setTimeout(finish, 15000); // 返事が来ない路線があっても表示する
+
+      TRAFFIC_QUERY_ROUTES.forEach((route, idx) => {
+        const pts = route.points;
+        matrixService.getDistanceMatrix({
+          origins: [new google.maps.LatLng(pts[0].lat, pts[0].lng)],
+          destinations: [new google.maps.LatLng(pts[pts.length - 1].lat, pts[pts.length - 1].lng)],
+          travelMode: google.maps.TravelMode.DRIVING,
+          drivingOptions: {
+            departureTime: new Date(),
+            trafficModel: google.maps.TrafficModel.BEST_GUESS
+          }
+        }, (res, status) => {
+          const elem = status === "OK" && res.rows[0] && res.rows[0].elements[0];
+          if (elem && elem.status === "OK") {
+            results[idx] = Object.assign({ route }, judgeTraffic(elem));
+          } else {
+            results[idx] = { route, status: "unknown", error: status };
+          }
+          if (--pending === 0) finish();
+        });
+      });
+    }
+
+    function renderTrafficInfo(results) {
+      // 路線ごとにまとめ、渋滞している路線を上に並べる
+      const groups = [];
+      results.forEach(r => {
+        let g = groups.find(x => x.highway === r.route.highway);
+        if (!g) { g = { highway: r.route.highway, rows: [], worst: "unknown", order: groups.length }; groups.push(g); }
+        g.rows.push(r);
+        if (SEVERITY[r.status] > SEVERITY[g.worst]) g.worst = r.status;
+      });
+      groups.sort((a, b) => SEVERITY[b.worst] - SEVERITY[a.worst] || a.order - b.order);
+
+      const count = s => groups.filter(g => g.worst === s).length;
+      const summaryEl = document.getElementById("summary");
+      const listEl = document.getElementById("traffic-list");
+
+      if (results.every(r => r.status === "unknown")) {
+        summaryEl.innerHTML = '<span class="sum-muted">渋滞情報を取得できません</span>';
+        listEl.innerHTML = '<div class="panel-note">地図の色で渋滞をご確認ください。<br>電波の良い場所で「更新」を押すと、取り直します。</div>';
+        return;
+      }
+
+      const parts = [];
+      if (count("jam"))  parts.push(`<span class="sum-jam">渋滞 ${count("jam")}路線</span>`);
+      if (count("slow")) parts.push(`<span class="sum-slow">混雑 ${count("slow")}路線</span>`);
+      if (!parts.length) parts.push('<span class="sum-smooth">すべて順調</span>');
+      summaryEl.innerHTML = parts.join("");
+
+      listEl.innerHTML = groups.map(g => {
+        const rows = g.rows.map(r => {
+          let status, detail = "";
+          if (r.status === "unknown") {
+            status = '<span class="hw-status t-error">取得できません</span>';
+          } else {
+            const km = r.km ? ` 約${r.km.toFixed(1)}km` : "";
+            status = `<span class="hw-status t-${r.status}">${STATUS_LABEL[r.status]}${km}</span>`;
+            detail = `${r.minutes}分` + (r.status !== "smooth" && r.delayMin ? `（+${r.delayMin}分）` : "");
+          }
+          return `<div class="hw-row"><span class="hw-dir">${escapeHtml(r.route.direction)}</span>${status}<span class="hw-detail">${detail}</span></div>`;
+        }).join("");
+        return `<button type="button" class="hw-card s-${g.worst}" data-highway="${escapeHtml(g.highway)}">
+          <div class="hw-name">${escapeHtml(g.highway)}</div>${rows}</button>`;
+      }).join("");
+    }
+
+    // 路線をタップしたら、その区間が収まるように地図を動かす
+    document.getElementById("traffic-list").addEventListener("click", e => {
+      const card = e.target.closest(".hw-card");
+      if (!card || !map) return;
+      const bounds = new google.maps.LatLngBounds();
+      TRAFFIC_QUERY_ROUTES
+        .filter(r => r.highway === card.dataset.highway)
+        .forEach(r => r.points.forEach(p => bounds.extend(p)));
+      map.fitBounds(bounds, 40);
+      clearActiveRoute();
+    });
+
+    // ===== IC/JCT ラベル =====
+    const WAYPOINT_MIN_ZOOM = 8;   // これより広い範囲では出さない
+    const WAYPOINT_GAP = 4;        // ラベル同士の最小のすき間(px)
+    let waypointMarkers = [];
+
+    function createWaypointIcon(type, name) {
+      const isJct = type === "JCT";
+      const bg     = isJct ? "#9a3d00" : "#0a4a94";
+      const label  = name + type;
+      const textW  = [...label].reduce((sum, ch) => sum + (ch.charCodeAt(0) < 128 ? 8.5 : 13), 0);
+      const w = Math.ceil(textW) + 14;
+      const h = 24;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
+        <rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="5" fill="${bg}" stroke="#ffffff" stroke-width="1.5"/>
+        <text x="${w / 2}" y="16.5" text-anchor="middle"
+          font-family="'Hiragino Sans','Hiragino Kaku Gothic ProN','Meiryo',sans-serif"
+          font-size="13" font-weight="bold" fill="#ffffff">${escapeHtml(label)}</text>
+      </svg>`;
+      return {
+        url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg),
+        scaledSize: new google.maps.Size(w, h),
+        anchor: new google.maps.Point(Math.round(w / 2), Math.round(h / 2))
+      };
+    }
+
+    function renderWaypoints() {
+      if (!CONFIG.WAYPOINTS) return;
+      waypointMarkers.forEach(m => m.marker.setMap(null));
+      waypointMarkers = CONFIG.WAYPOINTS.map(wp => {
+        const icon = createWaypointIcon(wp.type, wp.name);
+        return {
+          wp,
+          w: icon.scaledSize.width,
+          h: icon.scaledSize.height,
+          marker: new google.maps.Marker({
+            position: { lat: wp.lat, lng: wp.lng },
+            map: map,
+            icon,
+            title: wp.name + wp.type,
+            clickable: false,
+            zIndex: wp.type === "JCT" ? 10 : 5
+          })
+        };
+      });
+      // JCTを優先して表示する
+      waypointMarkers.sort((a, b) => (a.wp.type === "JCT" ? 0 : 1) - (b.wp.type === "JCT" ? 0 : 1));
+      updateWaypointVisibility();
+    }
+
+    function updateWaypointVisibility() {
+      // 今の縮尺での画面上の位置を計算し、先に出したラベルと重なるものは隠す
+      const zoom = map.getZoom();
+      const scale = 256 * Math.pow(2, zoom);
+      const placed = [];
+      waypointMarkers.forEach(m => {
+        const sin = Math.sin(m.wp.lat * Math.PI / 180);
+        const x = (m.wp.lng + 180) / 360 * scale;
+        const y = (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale;
+        const overlaps = placed.some(p =>
+          Math.abs(p.x - x) < (p.w + m.w) / 2 + WAYPOINT_GAP &&
+          Math.abs(p.y - y) < (p.h + m.h) / 2 + WAYPOINT_GAP
+        );
+        const show = zoom >= WAYPOINT_MIN_ZOOM && !overlaps;
+        m.marker.setVisible(show);
+        if (show) placed.push({ x, y, w: m.w, h: m.h });
+      });
+    }
+
+    // ===== 起動 =====
+    function showMapMessage(text) {
+      const box = document.createElement("div");
+      box.className = "map-message";
+      box.textContent = text;
+      document.getElementById("map").replaceChildren(box);
+    }
+
+    generateRouteButtons();
+    setPanelOpen(load(PANEL_KEY) !== "0");
+    document.getElementById("auto-note").textContent =
+      `${Math.round(CONFIG.AUTO_REFRESH_INTERVAL / 60000)}分ごとに自動更新`;
+
+    if (CONFIG.GOOGLE_MAPS_API_KEY === "YOUR_API_KEY_HERE") {
+      showMapMessage("⚠️ config.js の GOOGLE_MAPS_API_KEY を設定してください");
+    } else {
+      // Google Maps API 動的読み込み
+      const script = document.createElement("script");
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${CONFIG.GOOGLE_MAPS_API_KEY}&callback=initMap&language=ja`;
+      script.async = true;
+      script.defer = true;
+      script.onerror = () => showMapMessage("⚠️ 地図を読み込めません。ネットワーク接続を確認してください。");
+      document.head.appendChild(script);
+    }
+
+    // 認証エラー
+    window.gm_authFailure = function() {
+      showMapMessage("⚠️ Google Maps APIキーが無効です。Google Cloud Consoleで確認してください。");
+    };
+
+    // ネットワーク監視
+    window.addEventListener("offline", () => {
+      showAlert("⚠️ ネットワーク接続を確認してください");
+    });
+    window.addEventListener("online", () => {
+      hideAlert();
+    });
+
+    // Service Worker 登録
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+
+</body>
+</html>

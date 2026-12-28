@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="100" fill="#16213e"/>
+  <!-- Road -->
+  <rect x="200" y="48" width="112" height="416" rx="12" fill="#242f3e"/>
+  <!-- Lane dashes -->
+  <rect x="248" y="72" width="16" height="48" rx="8" fill="#f3d19c" opacity="0.9"/>
+  <rect x="248" y="152" width="16" height="48" rx="8" fill="#f3d19c" opacity="0.9"/>
+  <rect x="248" y="372" width="16" height="48" rx="8" fill="#f3d19c" opacity="0.9"/>
+  <!-- Traffic jam (red band) -->
+  <rect x="200" y="230" width="112" height="14" rx="4" fill="#ff3b3b"/>
+  <rect x="200" y="248" width="112" height="14" rx="4" fill="#ff3b3b" opacity="0.55"/>
+  <!-- Car body -->
+  <rect x="186" y="278" width="140" height="66" rx="16" fill="#e94560"/>
+  <rect x="206" y="248" width="100" height="44" rx="12" fill="#e94560"/>
+  <!-- Windows -->
+  <rect x="216" y="255" width="36" height="28" rx="6" fill="#0f3460"/>
+  <rect x="264" y="255" width="36" height="28" rx="6" fill="#0f3460"/>
+  <!-- Wheels -->
+  <circle cx="214" cy="348" r="23" fill="#1a1a2e" stroke="#8892a4" stroke-width="6"/>
+  <circle cx="298" cy="348" r="23" fill="#1a1a2e" stroke="#8892a4" stroke-width="6"/>
+</svg>
