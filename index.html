@@ -361,6 +361,7 @@
         gestureHandling: "greedy",
         styles: currentMapStyle()
       });
+      if (savedRoute && savedRoute.bounds) map.fitBounds(savedRoute.bounds, 24);
 
       trafficLayer = new google.maps.TrafficLayer();
       trafficLayer.setMap(map);
@@ -426,8 +427,12 @@
 
     function switchRoute(route, index, clickedBtn) {
       if (!map) return;
-      map.setCenter(route.center);
-      map.setZoom(route.zoom);
+      if (route.bounds) {
+        map.fitBounds(route.bounds, 24);
+      } else {
+        map.setCenter(route.center);
+        map.setZoom(route.zoom);
+      }
       clearActiveRoute();
       clickedBtn.classList.add("active");
       store(ROUTE_KEY, String(index));

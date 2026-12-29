@@ -23,8 +23,10 @@ const CONFIG = {
     },
     {
       name: "圏央道",
-      center: { lat: 35.55, lng: 139.4 },
-      zoom: 10
+      center: { lat: 35.78, lng: 139.33 },
+      zoom: 11,
+      // 八王子JCT〜鶴ヶ島JCT（関越道）が画面に収まる範囲
+      bounds: { south: 35.625, north: 35.945, west: 139.25, east: 139.41 }
     },
     {
       name: "東名〜圏央道",
