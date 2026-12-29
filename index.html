@@ -9,15 +9,16 @@
   <link rel="manifest" href="manifest.json">
   <link rel="apple-touch-icon" href="icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="渋滞チェック">
-  <meta name="theme-color" content="#16213e">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
   <meta name="mobile-web-app-capable" content="yes">
   <style>
     :root {
-      --bar:        #16213e;
-      --bar-text:   #ffffff;
-      --bar-chip:   rgba(255, 255, 255, 0.14);
+      --bar:        #ffffff;
+      --bar-text:   #111827;
+      --bar-chip:   #eef1f5;
       --surface:    #ffffff;
       --surface-2:  #f3f4f6;
       --line:       #e5e7eb;
@@ -28,21 +29,6 @@
       --slow:       #c2570c;
       --smooth:     #15803d;
       --unknown:    #6b7280;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --surface:   #16213e;
-        --surface-2: #1f2c4d;
-        --line:      #2b3a5e;
-        --text:      #f1f5f9;
-        --muted:     #a9b4c8;
-        --accent:    #8ab4ff;
-        --jam:       #ff6b6b;
-        --slow:      #ffb14a;
-        --smooth:    #4ade80;
-        --unknown:   #a9b4c8;
-      }
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -75,6 +61,7 @@
       background: var(--bar);
       color: var(--bar-text);
       padding: calc(8px + env(safe-area-inset-top)) 0 8px;
+      border-bottom: 1px solid var(--line);
     }
 
     #route-buttons {
@@ -98,7 +85,7 @@
       white-space: nowrap;
       cursor: pointer;
     }
-    .route-btn.active { background: #ffffff; color: var(--bar); }
+    .route-btn.active { background: var(--accent); color: #ffffff; }
 
     /* ===== 地図 ===== */
     #map { grid-area: map; min-height: 0; background: var(--surface-2); }
@@ -135,6 +122,7 @@
     }
 
     #panel-toggle {
+      touch-action: none;
       flex: 1;
       min-width: 0;
       background: none;
@@ -357,7 +345,7 @@
       { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#3c4657" }] },
       { featureType: "water", elementType: "geometry", stylers: [{ color: "#101a2a" }] }
     ];
-    function currentMapStyle() { return darkQuery.matches ? DARK_MAP_STYLE : LIGHT_MAP_STYLE; }
+    function currentMapStyle() { return LIGHT_MAP_STYLE; }
 
     function initMap() {
       const savedRoute = CONFIG.ROUTES[parseInt(load(ROUTE_KEY), 10)];
@@ -380,7 +368,6 @@
 
       renderWaypoints();
       map.addListener("zoom_changed", updateWaypointVisibility);
-      darkQuery.addEventListener("change", () => map.setOptions({ styles: currentMapStyle() }));
 
       refreshTraffic();
     }
@@ -452,6 +439,32 @@
       document.getElementById("panel-toggle").setAttribute("aria-expanded", String(open));
       store(PANEL_KEY, open ? "1" : "0");
     }
+    // スワイプ：見出しを上下になぞる、または一覧の先頭で下になぞると開閉する
+    let swipe = null;
+    let swipedAt = 0;
+    const panelEl = document.getElementById("panel");
+    panelEl.addEventListener("touchstart", e => {
+      if (wideQuery.matches || e.touches.length !== 1) { swipe = null; return; }
+      const body = document.getElementById("panel-body");
+      const inBody = body.contains(e.target);
+      if (e.target.closest("#refresh-btn") || (inBody && body.scrollTop > 0)) { swipe = null; return; }
+      swipe = { y: e.touches[0].clientY, x: e.touches[0].clientX, inBody };
+    }, { passive: true });
+    panelEl.addEventListener("touchmove", e => {
+      if (!swipe) return;
+      const dy = e.touches[0].clientY - swipe.y;
+      const dx = e.touches[0].clientX - swipe.x;
+      if (Math.abs(dy) < 28 || Math.abs(dy) < Math.abs(dx) * 1.5) return;
+      const collapsed = panelEl.classList.contains("collapsed");
+      if (dy > 0 && !collapsed) { setPanelOpen(false); swipedAt = Date.now(); swipe = null; }
+      else if (dy < 0 && collapsed) { setPanelOpen(true); swipedAt = Date.now(); swipe = null; }
+      else if (dy < 0 && swipe.inBody) { swipe = null; }
+    }, { passive: true });
+    panelEl.addEventListener("touchend", () => { swipe = null; });
+    panelEl.addEventListener("click", e => {
+      if (Date.now() - swipedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+    }, true);
+
     document.getElementById("panel-toggle").addEventListener("click", () => {
       if (wideQuery.matches) return;
       setPanelOpen(document.getElementById("panel").classList.contains("collapsed"));
