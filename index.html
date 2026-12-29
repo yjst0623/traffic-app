@@ -675,8 +675,14 @@
       const listEl = document.getElementById("traffic-list");
 
       if (results.every(r => r.status === "unknown")) {
-        summaryEl.innerHTML = '<span class="sum-muted">渋滞情報を取得できません</span>';
-        listEl.innerHTML = '<div class="panel-note">地図の色で渋滞をご確認ください。<br>電波の良い場所で「更新」を押すと、取り直します。</div>';
+        if (results.some(r => /^OVER_/.test(r.error || ""))) {
+          // Google側で決めた1日の取得回数を使い切ったとき
+          summaryEl.innerHTML = '<span class="sum-muted">今日の取得回数の上限に達しました</span>';
+          listEl.innerHTML = '<div class="panel-note">地図の色で渋滞をご確認ください。<br>距離と所要時間は、夕方（16〜17時ごろ）にまた出るようになります。</div>';
+        } else {
+          summaryEl.innerHTML = '<span class="sum-muted">渋滞情報を取得できません</span>';
+          listEl.innerHTML = '<div class="panel-note">地図の色で渋滞をご確認ください。<br>電波の良い場所で「更新」を押すと、取り直します。</div>';
+        }
         return;
       }
 

@@ -6,8 +6,8 @@ const CONFIG = {
   DEFAULT_CENTER: { lat: 35.45, lng: 139.3 },
   DEFAULT_ZOOM: 10,
 
-  // 自動更新間隔（ミリ秒）: 300000 = 5分
-  AUTO_REFRESH_INTERVAL: 300000,
+  // 自動更新間隔（ミリ秒）: 600000 = 10分
+  AUTO_REFRESH_INTERVAL: 600000,
 
   // プリセットルート（ボタンで切り替え可能）
   ROUTES: [
