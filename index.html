@@ -593,8 +593,8 @@
         const km = lengthAt(20); // 渋滞区間を20km/hで逆算
         if (km >= 0.5) { result.status = "jam"; result.km = km; }
       } else if (ratio > 1.05) {
-        const km = lengthAt(60); // 混雑区間を60km/hで逆算
-        if (km >= 0.5) { result.status = "slow"; result.km = km; }
+        // 混雑は距離を逆算しても当てにならないため、遅れの分数だけを出す
+        if (result.delayMin >= 1) result.status = "slow";
       }
       return result;
     }
