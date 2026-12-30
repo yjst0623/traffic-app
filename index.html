@@ -267,7 +267,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=1230-2"></script>
+  <script src="config.js?v=1230-3"></script>
   <script>
     let map;
     let trafficLayer;
@@ -434,27 +434,29 @@
     }
 
     // ===== 渋滞情報 =====
+    // 最初と最後の点で所要時間を測る。上り・下りそれぞれの本線上の座標にすること
+    // （数十mずれて反対車線や一般道に乗ると、遠回りの時間になる）
     const TRAFFIC_QUERY_ROUTES = [
       {
         highway: "東名",
         direction: "上り",
         points: [
-          { lat: 35.322, lng: 138.932 },
-          { lat: 35.379, lng: 139.231 },
-          { lat: 35.439, lng: 139.358 },
-          { lat: 35.514, lng: 139.444 },
-          { lat: 35.582, lng: 139.667 }
+          { lat: 35.2752, lng: 138.91799 },
+          { lat: 35.3433, lng: 139.1566 },
+          { lat: 35.424, lng: 139.363 },
+          { lat: 35.5081, lng: 139.4843 },
+          { lat: 35.62765, lng: 139.62385 }
         ]
       },
       {
         highway: "東名",
         direction: "下り",
         points: [
-          { lat: 35.582, lng: 139.667 },
-          { lat: 35.514, lng: 139.444 },
-          { lat: 35.439, lng: 139.358 },
-          { lat: 35.379, lng: 139.231 },
-          { lat: 35.322, lng: 138.932 }
+          { lat: 35.62758, lng: 139.62384 },
+          { lat: 35.5081, lng: 139.4843 },
+          { lat: 35.424, lng: 139.363 },
+          { lat: 35.3433, lng: 139.1566 },
+          { lat: 35.27751, lng: 138.91943 }
         ]
       },
       {
@@ -484,60 +486,60 @@
         highway: "中央道",
         direction: "上り",
         points: [
-          { lat: 35.670, lng: 139.469 },
-          { lat: 35.646, lng: 139.560 },
-          { lat: 35.665, lng: 139.602 }
+          { lat: 35.67328, lng: 139.44014 },
+          { lat: 35.6608, lng: 139.5338 },
+          { lat: 35.68031, lng: 139.60339 }
         ]
       },
       {
         highway: "中央道",
         direction: "下り",
         points: [
-          { lat: 35.665, lng: 139.602 },
-          { lat: 35.646, lng: 139.560 },
-          { lat: 35.670, lng: 139.469 }
+          { lat: 35.68023, lng: 139.60343 },
+          { lat: 35.6608, lng: 139.5338 },
+          { lat: 35.67319, lng: 139.44006 }
         ]
       },
       {
         highway: "首都高",
         direction: "都心環状",
         points: [
-          { lat: 35.619, lng: 139.652 },
-          { lat: 35.652, lng: 139.690 },
-          { lat: 35.684, lng: 139.743 },
-          { lat: 35.683, lng: 139.789 }
+          { lat: 35.62675, lng: 139.62966 },
+          { lat: 35.6519, lng: 139.6872 },
+          { lat: 35.681, lng: 139.7443 },
+          { lat: 35.68096, lng: 139.7847 }
         ]
       },
       {
         highway: "首都高",
         direction: "逆回り",
         points: [
-          { lat: 35.683, lng: 139.789 },
-          { lat: 35.684, lng: 139.743 },
-          { lat: 35.652, lng: 139.690 },
-          { lat: 35.619, lng: 139.652 }
+          { lat: 35.68079, lng: 139.78471 },
+          { lat: 35.681, lng: 139.7443 },
+          { lat: 35.6519, lng: 139.6872 },
+          { lat: 35.62667, lng: 139.62962 }
         ]
       },
       {
         highway: "関越道",
         direction: "上り",
         points: [
-          { lat: 36.148, lng: 139.197 },
-          { lat: 36.052, lng: 139.389 },
-          { lat: 35.925, lng: 139.390 },
-          { lat: 35.823, lng: 139.467 },
-          { lat: 35.757, lng: 139.628 }
+          { lat: 36.12395, lng: 139.24931 },
+          { lat: 36.0271, lng: 139.3816 },
+          { lat: 35.8944, lng: 139.4583 },
+          { lat: 35.8083, lng: 139.5304 },
+          { lat: 35.75568, lng: 139.60386 }
         ]
       },
       {
         highway: "関越道",
         direction: "下り",
         points: [
-          { lat: 35.757, lng: 139.628 },
-          { lat: 35.823, lng: 139.467 },
-          { lat: 35.925, lng: 139.390 },
-          { lat: 36.052, lng: 139.389 },
-          { lat: 36.148, lng: 139.197 }
+          { lat: 35.7556, lng: 139.60383 },
+          { lat: 35.8083, lng: 139.5304 },
+          { lat: 35.8944, lng: 139.4583 },
+          { lat: 36.0271, lng: 139.3816 },
+          { lat: 36.12385, lng: 139.24918 }
         ]
       }
     ];
@@ -752,7 +754,7 @@
 
     setPanelOpen(load(PANEL_KEY) !== "0");
     // 画面と設定ファイルの版。古い設定が残っていないかを見分けるために表示する
-    const APP_VERSION = "1230-2";
+    const APP_VERSION = "1230-3";
     const configIsCurrent = CONFIG.VERSION === APP_VERSION;
     document.getElementById("auto-note").textContent =
       `${Math.round(CONFIG.AUTO_REFRESH_INTERVAL / 60000)}分ごとに自動更新　版 ${APP_VERSION}` +
