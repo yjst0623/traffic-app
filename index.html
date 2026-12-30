@@ -55,37 +55,12 @@
     }
 
     /* ===== ルート切り替え ===== */
+    /* 上部は時計まわりの余白だけ（ルートのボタンは廃止し、下の一覧から路線を選ぶ） */
     #topbar {
       grid-area: top;
-      min-width: 0;
+      height: env(safe-area-inset-top);
       background: var(--bar);
-      color: var(--bar-text);
-      padding: calc(8px + env(safe-area-inset-top)) 0 8px;
-      border-bottom: 1px solid var(--line);
     }
-
-    #route-buttons {
-      display: flex;
-      gap: 8px;
-      overflow-x: auto;
-      padding: 0 calc(12px + env(safe-area-inset-right)) 0 calc(12px + env(safe-area-inset-left));
-      scrollbar-width: none;
-    }
-    #route-buttons::-webkit-scrollbar { display: none; }
-
-    .route-btn {
-      flex-shrink: 0;
-      background: var(--bar-chip);
-      color: var(--bar-text);
-      border: 0;
-      border-radius: 999px;
-      padding: 10px 16px;
-      font-size: 15px;
-      font-weight: 600;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .route-btn.active { background: var(--accent); color: #ffffff; }
 
     /* ===== 地図 ===== */
     #map { grid-area: map; min-height: 0; background: var(--surface-2); }
@@ -260,9 +235,7 @@
 <body>
 
   <div id="app">
-    <nav id="topbar" aria-label="表示エリア">
-      <div id="route-buttons"></div>
-    </nav>
+    <div id="topbar"></div>
 
     <div id="map"></div>
 
@@ -294,7 +267,7 @@
     </div>
   </div>
 
-  <script src="config.js?v=1230-1"></script>
+  <script src="config.js?v=1230-2"></script>
   <script>
     let map;
     let trafficLayer;
@@ -303,7 +276,7 @@
     let lastRefreshAt = 0;
     let fetchSeq = 0;
 
-    const ROUTE_KEY = "traffic.route";
+    const HIGHWAY_KEY = "traffic.highway";
     const PANEL_KEY = "traffic.panelOpen";
     const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const wideQuery = window.matchMedia("(min-width: 900px)");
@@ -348,10 +321,9 @@
     function currentMapStyle() { return LIGHT_MAP_STYLE; }
 
     function initMap() {
-      const savedRoute = CONFIG.ROUTES[parseInt(load(ROUTE_KEY), 10)];
       map = new google.maps.Map(document.getElementById("map"), {
-        center: savedRoute ? savedRoute.center : CONFIG.DEFAULT_CENTER,
-        zoom: savedRoute ? savedRoute.zoom : CONFIG.DEFAULT_ZOOM,
+        center: CONFIG.DEFAULT_CENTER,
+        zoom: CONFIG.DEFAULT_ZOOM,
         mapTypeId: "roadmap",
         zoomControl: wideQuery.matches,
         mapTypeControl: false,
@@ -361,7 +333,9 @@
         gestureHandling: "greedy",
         styles: currentMapStyle()
       });
-      if (savedRoute && savedRoute.bounds) map.fitBounds(savedRoute.bounds, 24);
+      // 前回選んだ路線があれば、その区間から始める
+      const savedBounds = highwayBounds(load(HIGHWAY_KEY));
+      if (savedBounds) map.fitBounds(savedBounds, 40);
 
       trafficLayer = new google.maps.TrafficLayer();
       trafficLayer.setMap(map);
@@ -405,37 +379,13 @@
       }
     });
 
-    // ===== ルート切り替え =====
-    function generateRouteButtons() {
-      const container = document.getElementById("route-buttons");
-      const saved = parseInt(load(ROUTE_KEY), 10);
-      CONFIG.ROUTES.forEach((route, index) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "route-btn" + (index === saved ? " active" : "");
-        btn.textContent = route.name;
-        btn.addEventListener("click", () => switchRoute(route, index, btn));
-        container.appendChild(btn);
-      });
-      const active = container.querySelector(".active");
-      if (active) active.scrollIntoView({ inline: "center", block: "nearest" });
-    }
-
-    function clearActiveRoute() {
-      document.querySelectorAll(".route-btn").forEach(b => b.classList.remove("active"));
-    }
-
-    function switchRoute(route, index, clickedBtn) {
-      if (!map) return;
-      if (route.bounds) {
-        map.fitBounds(route.bounds, 24);
-      } else {
-        map.setCenter(route.center);
-        map.setZoom(route.zoom);
-      }
-      clearActiveRoute();
-      clickedBtn.classList.add("active");
-      store(ROUTE_KEY, String(index));
+    // ===== 路線ごとの表示範囲（一覧の路線を押したときに使う） =====
+    function highwayBounds(highway) {
+      const routes = TRAFFIC_QUERY_ROUTES.filter(r => r.highway === highway);
+      if (!routes.length) return null;
+      const bounds = new google.maps.LatLngBounds();
+      routes.forEach(r => r.points.forEach(p => bounds.extend(p)));
+      return bounds;
     }
 
     // ===== パネルの開閉（スマホ） =====
@@ -508,21 +458,26 @@
         ]
       },
       {
+        // 八王子〜鶴ヶ島（関越道）。ICの名前で指定すると高速道路の本線で測れる
         highway: "圏央道",
         direction: "内回り",
+        from: "圏央鶴ヶ島インターチェンジ",
+        to: "八王子西インターチェンジ",
         points: [
-          { lat: 35.620, lng: 139.329 },
-          { lat: 35.515, lng: 139.348 },
-          { lat: 35.445, lng: 139.391 }
+          { lat: 35.940, lng: 139.405 },
+          { lat: 35.786, lng: 139.310 },
+          { lat: 35.630, lng: 139.255 }
         ]
       },
       {
         highway: "圏央道",
         direction: "外回り",
+        from: "八王子西インターチェンジ",
+        to: "圏央鶴ヶ島インターチェンジ",
         points: [
-          { lat: 35.445, lng: 139.391 },
-          { lat: 35.515, lng: 139.348 },
-          { lat: 35.620, lng: 139.329 }
+          { lat: 35.630, lng: 139.255 },
+          { lat: 35.786, lng: 139.310 },
+          { lat: 35.940, lng: 139.405 }
         ]
       },
       {
@@ -640,8 +595,8 @@
       TRAFFIC_QUERY_ROUTES.forEach((route, idx) => {
         const pts = route.points;
         matrixService.getDistanceMatrix({
-          origins: [new google.maps.LatLng(pts[0].lat, pts[0].lng)],
-          destinations: [new google.maps.LatLng(pts[pts.length - 1].lat, pts[pts.length - 1].lng)],
+          origins: [route.from || new google.maps.LatLng(pts[0].lat, pts[0].lng)],
+          destinations: [route.to || new google.maps.LatLng(pts[pts.length - 1].lat, pts[pts.length - 1].lng)],
           travelMode: google.maps.TravelMode.DRIVING,
           drivingOptions: {
             departureTime: new Date(),
@@ -713,12 +668,10 @@
     document.getElementById("traffic-list").addEventListener("click", e => {
       const card = e.target.closest(".hw-card");
       if (!card || !map) return;
-      const bounds = new google.maps.LatLngBounds();
-      TRAFFIC_QUERY_ROUTES
-        .filter(r => r.highway === card.dataset.highway)
-        .forEach(r => r.points.forEach(p => bounds.extend(p)));
+      const bounds = highwayBounds(card.dataset.highway);
+      if (!bounds) return;
       map.fitBounds(bounds, 40);
-      clearActiveRoute();
+      store(HIGHWAY_KEY, card.dataset.highway);
     });
 
     // ===== IC/JCT ラベル =====
@@ -797,10 +750,9 @@
       document.getElementById("map").replaceChildren(box);
     }
 
-    generateRouteButtons();
     setPanelOpen(load(PANEL_KEY) !== "0");
     // 画面と設定ファイルの版。古い設定が残っていないかを見分けるために表示する
-    const APP_VERSION = "1230-1";
+    const APP_VERSION = "1230-2";
     const configIsCurrent = CONFIG.VERSION === APP_VERSION;
     document.getElementById("auto-note").textContent =
       `${Math.round(CONFIG.AUTO_REFRESH_INTERVAL / 60000)}分ごとに自動更新　版 ${APP_VERSION}` +
