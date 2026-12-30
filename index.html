@@ -294,7 +294,7 @@
     </div>
   </div>
 
-  <script src="config.js"></script>
+  <script src="config.js?v=1230-1"></script>
   <script>
     let map;
     let trafficLayer;
@@ -799,8 +799,21 @@
 
     generateRouteButtons();
     setPanelOpen(load(PANEL_KEY) !== "0");
+    // 画面と設定ファイルの版。古い設定が残っていないかを見分けるために表示する
+    const APP_VERSION = "1230-1";
+    const configIsCurrent = CONFIG.VERSION === APP_VERSION;
     document.getElementById("auto-note").textContent =
-      `${Math.round(CONFIG.AUTO_REFRESH_INTERVAL / 60000)}分ごとに自動更新`;
+      `${Math.round(CONFIG.AUTO_REFRESH_INTERVAL / 60000)}分ごとに自動更新　版 ${APP_VERSION}` +
+      (configIsCurrent ? "" : "（設定が古い）");
+    if (!configIsCurrent && !sessionStorage.getItem("traffic.healed")) {
+      // 古い設定ファイルが端末に残っている。保存分を捨てて一度だけ読み込み直す
+      sessionStorage.setItem("traffic.healed", "1");
+      Promise.all([
+        "caches" in window ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null,
+        "serviceWorker" in navigator
+          ? navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))) : null
+      ]).catch(() => {}).then(() => location.reload());
+    }
 
     if (CONFIG.GOOGLE_MAPS_API_KEY === "YOUR_API_KEY_HERE") {
       showMapMessage("⚠️ config.js の GOOGLE_MAPS_API_KEY を設定してください");

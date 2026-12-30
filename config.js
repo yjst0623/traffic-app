@@ -9,6 +9,9 @@ const CONFIG = {
   // 自動更新間隔（ミリ秒）: 600000 = 10分
   AUTO_REFRESH_INTERVAL: 600000,
 
+  // 設定の版。変更したら index.html の APP_VERSION と config.js?v= も同じ値にする
+  VERSION: "1230-1",
+
   // プリセットルート（ボタンで切り替え可能）
   ROUTES: [
     {
